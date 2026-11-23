@@ -76,10 +76,9 @@ web-ui-clean: ## Remove the built frontend bundle
 # The tags above only count if they reach the bundle; without them it grows by
 # a third again. This asserts that on the artifact itself: no_emoji is proved
 # by the EmojiOneColor font's own name being gone, nethttpomithttp2 by the
-# HTTP/2 connection preface being gone, and the gzipped size - what the server
-# ships - by a ceiling only the untagged bundle crosses (over 11 MB against
-# 8 MiB here). A unit test cannot cover this: the tags are build-time asset
-# selection, so the evidence only exists in a packaged bundle.
+# HTTP/2 connection preface being gone. A unit test cannot cover this: the tags
+# are build-time asset selection, so the evidence only exists in a packaged
+# bundle.
 .PHONY: web-ui-check
 web-ui-check: ## Verify the built bundle lost the emoji font and HTTP/2
 	@bundle=$(WASM_DIR)/bundle.wasm; \
