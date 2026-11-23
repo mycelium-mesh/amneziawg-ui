@@ -63,6 +63,12 @@ web-ui-clean: ## Remove the built frontend bundle
 	rm -rf $(WASM_DIR)
 	mkdir -p $(WASM_DIR)
 
+# The wasm tests run the compiled test binary under Node through Go's wasm
+# executor; they cover the devicePixelRatio override in internal/fixes.
+.PHONY: web-ui-wasm-test
+web-ui-wasm-test: check-go ## Run the WebAssembly regression tests in web-ui/internal/fixes
+	cd web-ui && GOOS=js GOARCH=wasm go test -exec="$(shell go env GOROOT)/lib/wasm/go_js_wasm_exec" ./internal/fixes/
+
 ##@ Backend
 
 .PHONY: run

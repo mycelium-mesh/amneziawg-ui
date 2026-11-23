@@ -127,11 +127,24 @@ type app struct {
 // so a test can hook page events before the first request goes out.
 func newApp(t *testing.T) *app {
 	t.Helper()
-	ctx, err := browser.NewContext(playwright.BrowserNewContextOptions{
+	return newAppAtDPR(t, 0)
+}
+
+// newAppAtDPR is newApp with an explicit true device pixel ratio: the page
+// reports it until the bundle's HiDPI fix overrides window.devicePixelRatio,
+// so a test can pin coordinate behaviour at a ratio other than 1. dpr <= 0
+// leaves the ratio to the browser, exactly as newApp always has.
+func newAppAtDPR(t *testing.T, dpr float64) *app {
+	t.Helper()
+	opts := playwright.BrowserNewContextOptions{
 		BaseURL:         new(baseURL),
 		HttpCredentials: &playwright.HttpCredentials{Username: user, Password: password},
 		Viewport:        &playwright.Size{Width: viewportWidth, Height: viewportHeight},
-	})
+	}
+	if dpr > 0 {
+		opts.DeviceScaleFactor = playwright.Float(dpr)
+	}
+	ctx, err := browser.NewContext(opts)
 	must(t, err)
 	t.Cleanup(func() { _ = ctx.Close() })
 
