@@ -108,7 +108,13 @@ RUN case "$TARGETARCH" in \
         --repositories-file /etc/apk/repositories \
         musl-dev linux-headers gcc
 
+# configRefusal's signatures are pinned by comment to this source tree; keep
+# that honest at build time the same way patch-awg-quick.sh keeps its rewrites
+# honest. A version bump that moves one of the messages fails here, rather
+# than shipping a classifier that no longer recognizes the refusal.
+COPY scripts/check-config-refusal.sh /app/scripts/check-config-refusal.sh
 RUN git clone --depth 1 --branch "$AWG_TOOLS_VERSION" https://github.com/amnezia-vpn/amneziawg-tools.git \
+    && sh /app/scripts/check-config-refusal.sh /build/amneziawg-tools/src \
     && cd amneziawg-tools/src \
     && make CC="clang --target=$(cat /apkarch)-alpine-linux-musl --sysroot=/sysroot -fuse-ld=lld" \
     && make WITH_WGQUICK=yes install

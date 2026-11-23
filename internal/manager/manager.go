@@ -67,13 +67,13 @@ type Manager struct {
 // Different interfaces stay independent: the registry mutex guards only the
 // map and is released before any flow lock is awaited, so nothing nests.
 //
-// Lock order is flow lock first, then awg's per-command-group lock inside
-// the tools call the flow makes, then mu/statusMu for the short state
+// Lock order is flow lock first, then mu/statusMu for the short state
 // touches - never the reverse: nothing takes a flow lock while holding mu,
 // and nothing holding a flow lock waits on a reader. Reads (serverStatus,
-// ShowPeers, CheckIPTables, InterfaceUp) take neither the flow lock nor the
-// group lock, so a dashboard poll never waits behind shell work; only whole
-// flows serialize against each other.
+// ShowPeers, CheckIPTables, InterfaceUp) take no lock at all, so a dashboard
+// poll never waits behind shell work; only whole flows serialize against
+// each other. awg.Tools takes no lock of its own - the flow lock is the sole
+// serialization for the host operations it issues.
 func (m *Manager) lockFlow(iface string) func() {
 	m.flowsMu.Lock()
 	if m.flows == nil {
@@ -99,6 +99,13 @@ func New(settings config.Settings, st *store.Store, tools *awg.Tools) *Manager {
 		host:     sysinfo.Default(settings.WireguardConfigDir),
 		started:  time.Now(),
 		statuses: map[string]statusObservation{},
+	}
+
+	// awg detects the forced-userspace retry; the manager owns the operator
+	// log, so the two are joined here rather than through a logger dependency.
+	// A normal kernel start never fires this.
+	tools.OnForcedFallback = func(iface string) {
+		fmt.Printf("Interface %s started on the userspace engine: the first start attempt failed and the forced retry succeeded\n", iface)
 	}
 
 	m.cfg = st.Load()

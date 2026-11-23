@@ -176,6 +176,50 @@ func TestQuickUpRetriesOnTheUserspaceEngineWhenTheKernelRejectsTheConfig(t *test
 	}
 }
 
+// The forced retry is the only case that reports itself: the operator is
+// told the engine was chosen and why, by interface name. A first-attempt
+// success stays silent, so a normal kernel start gains no new line.
+func TestQuickUpReportsOnlyTheForcedFallback(t *testing.T) {
+	forced := "WG_QUICK_FORCE_USERSPACE=1 /usr/bin/awg-quick up wg-1"
+	cases := []struct {
+		name       string
+		run        *awgtest.Runner
+		wantSignal bool
+	}{
+		{
+			name: "forced retry succeeded",
+			run: awgtest.New().
+				Fail("/usr/bin/awg-quick up", &awg.ExitError{Err: errors.New("exit status 1"), Stderr: "Unable to modify interface: invalid argument"}).
+				Stub(forced, "").
+				Stub("ip link show wg-1", "wg-1: state UNKNOWN"),
+			wantSignal: true,
+		},
+		{
+			name: "kernel start succeeded on the first attempt",
+			run: awgtest.New().
+				Stub("/usr/bin/awg-quick up wg-1", "").
+				Stub("ip link show wg-1", "wg-1: state UNKNOWN"),
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got []string
+			tools := awg.New(c.run)
+			tools.OnForcedFallback = func(iface string) { got = append(got, iface) }
+			if err := tools.QuickUp("wg-1"); err != nil {
+				t.Fatalf("QuickUp = %v, want nil", err)
+			}
+			if c.wantSignal {
+				if len(got) != 1 || got[0] != "wg-1" {
+					t.Errorf("OnForcedFallback = %v, want [wg-1]", got)
+				}
+			} else if len(got) != 0 {
+				t.Errorf("OnForcedFallback = %v, want none", got)
+			}
+		})
+	}
+}
+
 // A first attempt the kernel accepts is the whole start: no retry, no second
 // awg-quick on the userspace engine - only the check that the success left
 // an interface behind.

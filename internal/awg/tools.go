@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -25,13 +24,12 @@ type Tools struct {
 	// BinDir is where awg and awg-quick are installed.
 	BinDir string
 
-	// ifaceLocks serializes the lifecycle operations - up, down, and
-	// syncconf's apply-and-restart - per interface name, so two operations
-	// on one interface never interleave while different interfaces stay
-	// independent. The registry mutex guards only the map and is released
-	// before any interface lock is awaited, so nothing nests.
-	ifaceLocksMu sync.Mutex
-	ifaceLocks   map[string]*sync.Mutex
+	// OnForcedFallback, when set, is called with the interface name when a
+	// start succeeded only through the WG_QUICK_FORCE_USERSPACE retry. The
+	// manager sets it so the operator can be told which engine was chosen and
+	// why; awg itself keeps no logger and never calls it when the first,
+	// kernel attempt succeeds.
+	OnForcedFallback func(iface string)
 }
 
 // New returns Tools issuing commands through run, with the container's
@@ -47,24 +45,6 @@ func (t *Tools) Available() bool {
 	return awgErr == nil && quickErr == nil
 }
 
-// lockInterface takes the interface's operation lock and returns its
-// unlock, so a whole up/down/sync sequence runs without another operation
-// on the same interface between its commands.
-func (t *Tools) lockInterface(iface string) func() {
-	t.ifaceLocksMu.Lock()
-	if t.ifaceLocks == nil {
-		t.ifaceLocks = map[string]*sync.Mutex{}
-	}
-	mu := t.ifaceLocks[iface]
-	if mu == nil {
-		mu = &sync.Mutex{}
-		t.ifaceLocks[iface] = mu
-	}
-	t.ifaceLocksMu.Unlock()
-	mu.Lock()
-	return mu.Unlock
-}
-
 // QuickUp brings an interface up from its .conf. A failed start is retried
 // with WG_QUICK_FORCE_USERSPACE=1, which the image's awg-quick - patched by
 // scripts/patch-awg-quick.sh, which holds the why - answers by starting the
@@ -72,20 +52,19 @@ func (t *Tools) lockInterface(iface string) func() {
 // variable and runs the attempt twice. If both attempts fail, the first
 // failure is reported: the reason the deployment would have seen without
 // the retry, and the retry cannot add a better one. Neither attempt's exit
-// status is taken alone - see upAttempt.
+// status is taken alone - see upAttempt. A start that succeeds only through
+// the forced retry is reported through OnForcedFallback, so the operator is
+// not left guessing why the engine was chosen.
 func (t *Tools) QuickUp(iface string) error {
-	unlock := t.lockInterface(iface)
-	defer unlock()
-	return t.quickUp(iface)
-}
-
-func (t *Tools) quickUp(iface string) error {
 	quick := t.quickCmd("up", iface)
 	first := t.upAttempt(iface, quick)
 	if first == nil {
 		return nil
 	}
 	if retry := t.upAttempt(iface, "WG_QUICK_FORCE_USERSPACE=1 "+quick); retry == nil {
+		if t.OnForcedFallback != nil {
+			t.OnForcedFallback(iface)
+		}
 		return nil
 	}
 	return fmt.Errorf("awg-quick up %s: %w", iface, quickFailure(first))
@@ -106,8 +85,8 @@ func (t *Tools) quickUp(iface string) error {
 // device, so the run ends non-zero anyway - that state's real defects are
 // the missing userspace fallback and a cleanup error that hides the cause,
 // not a phantom success. The ask is one Runner command like every other
-// here - it takes no lock of its own, so running it under the interface
-// lock costs only the serialization the flow already has.
+// here; keeping a whole start/stop/apply atomic on the host is the manager's
+// per-server flow lock, not something these commands take themselves.
 func (t *Tools) upAttempt(iface, cmd string) error {
 	if _, err := t.run.Run(cmd); err != nil {
 		return err
@@ -125,12 +104,6 @@ func (t *Tools) quickCmd(verb, iface string) string {
 
 // QuickDown tears an interface down.
 func (t *Tools) QuickDown(iface string) error {
-	unlock := t.lockInterface(iface)
-	defer unlock()
-	return t.quickDown(iface)
-}
-
-func (t *Tools) quickDown(iface string) error {
 	if _, err := t.run.Run(t.quickCmd("down", iface)); err != nil {
 		return fmt.Errorf("awg-quick down %s: %w", iface, quickFailure(err))
 	}
@@ -185,8 +158,6 @@ func quickFailure(err error) error {
 // config leaves the server down rather than on the stale settings. Any other
 // failure returns as the sync error with the interface left running.
 func (t *Tools) SyncConf(iface string) error {
-	unlock := t.lockInterface(iface)
-	defer unlock()
 	cmd := fmt.Sprintf(`bash -c 'strip=$(mktemp) || exit 1
 awg-quick strip %[1]s > "$strip" || { s=$?; rm -f "$strip"; exit $s; }
 awg syncconf %[1]s "$strip"
@@ -200,10 +171,10 @@ exit $s'`, iface)
 	if !configRefusal(syncErr) {
 		return fmt.Errorf("awg syncconf %s: %w", iface, quickFailure(syncErr))
 	}
-	if err := t.quickDown(iface); err != nil {
+	if err := t.QuickDown(iface); err != nil {
 		return fmt.Errorf("awg syncconf %s: %w; restart failed bringing the interface down: %w", iface, syncErr, err)
 	}
-	if err := t.quickUp(iface); err != nil {
+	if err := t.QuickUp(iface); err != nil {
 		return fmt.Errorf("awg syncconf %s: %w; restart failed: %w", iface, syncErr, err)
 	}
 	return nil
@@ -219,6 +190,11 @@ exit $s'`, iface)
 // "$PROGRAM: $*"). The value sits between that line's fixed prefix and its
 // fixed tail: it satisfies the die's own form but can forge no other
 // signature, which each require their own whole line or line prefix.
+//
+// These are pinned, not just documented: scripts/check-config-refusal.sh
+// greps the pinned amneziawg-tools source for each one at image build time,
+// so an AWG_TOOLS_VERSION bump that changes a message fails the build rather
+// than silently degrading a recognized refusal into an unknown failure.
 //
 // The signatures, all verbatim from the pinned tree:
 //
@@ -325,20 +301,17 @@ func (t *Tools) InterfaceUp(iface string) bool {
 }
 
 // SetupIPTables adds the forwarding and NAT rules for an interface, if the
-// script for it is deployed. It takes the interface lock, so the rules can
-// never be added inside - or stripped from under - a concurrent
-// up/down/syncconf sequence on the same interface.
+// script for it is deployed. A whole flow keeps these rules from being added
+// inside - or stripped from under - a concurrent up/syncconf on the same
+// interface; that serialization is the manager's per-server flow lock, which
+// every production caller holds around these calls.
 func (t *Tools) SetupIPTables(iface, subnet string) {
-	unlock := t.lockInterface(iface)
-	defer unlock()
 	t.runScript("setup_iptables.sh", iface, subnet)
 }
 
-// CleanupIPTables removes what SetupIPTables added, under the same
-// interface lock as every other operation.
+// CleanupIPTables removes what SetupIPTables added, as part of the same
+// serialized flow.
 func (t *Tools) CleanupIPTables(iface, subnet string) {
-	unlock := t.lockInterface(iface)
-	defer unlock()
 	t.runScript("cleanup_iptables.sh", iface, subnet)
 }
 
