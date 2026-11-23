@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -47,22 +48,29 @@ func TestSaveRoundTrips(t *testing.T) {
 	}
 }
 
-// The operator's own standard I1-I5 set exists to outlive the process:
-// that is the whole point of saving it instead of keeping it in a notepad.
-func TestSaveRoundTripsTheDefaultISettings(t *testing.T) {
+// An unset standard is omitted from the file; a saved one round-trips with
+// all five keys, an empty I1 staying empty rather than "no opinion".
+func TestDefaultISettingsRoundTripsWithOmitEmpty(t *testing.T) {
 	s := New(filepath.Join(t.TempDir(), "web_config.json"))
-	cfg := &AppConfig{
-		SchemaVersion:    SchemaVersion,
-		DefaultISettings: api.ISettings{"i1": "<b 0xaabb>", "i3": "<r 20>"},
-		Servers:          []api.Server{},
-	}
+	cfg := &AppConfig{SchemaVersion: SchemaVersion, Servers: []api.Server{}}
 	if err := s.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
+	data, err := os.ReadFile(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("default_i_settings")) {
+		t.Errorf("an unset set was written: %s", data)
+	}
 
-	got := s.Load()
-	if got.DefaultISettings["i1"] != "<b 0xaabb>" || got.DefaultISettings["i3"] != "<r 20>" {
-		t.Errorf("DefaultISettings after Save = %v, want the saved set", got.DefaultISettings)
+	cfg.DefaultISettings = api.ISettings{"i1": "", "i2": "<r 20>", "i3": "", "i4": "", "i5": ""}
+	if err := s.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Load().DefaultISettings
+	if len(got) != 5 || got["i1"] != "" || got["i2"] != "<r 20>" {
+		t.Errorf("after Save = %v, want all five keys with an empty i1", got)
 	}
 }
 

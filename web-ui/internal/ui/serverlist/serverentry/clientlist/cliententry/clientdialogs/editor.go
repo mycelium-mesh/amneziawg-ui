@@ -67,16 +67,6 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 		name.SetPlaceHolder(lang.L("New Client"))
 	}
 
-	// What each I-field held once the dialog was filled in: the edit form
-	// opens with the client's own record, the add form with nothing.
-	// "Save as my standard" writes only what has changed since, so an
-	// untouched pre-filled value never leaks into the standard, while in
-	// the add form every typed value counts as changed.
-	opened := make([]string, len(iEntries))
-	for i, entry := range iEntries {
-		opened[i] = strings.TrimSpace(entry.Text)
-	}
-
 	iBox := container.NewVBox()
 	for i, entry := range iEntries {
 		iBox.Add(widgets.Labeled(fmt.Sprintf("I%d", i+1), entry))
@@ -85,7 +75,7 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 	// per client, kept once as what every new client starts from. Both
 	// buttons live inside iBox, so they appear and vanish with the checkbox.
 	saveStandard := widgets.NewButton(lang.L("Save as my standard"), theme.DocumentSaveIcon(), func() {
-		saveAsStandard(e, iEntries, opened)
+		saveAsStandard(e, iEntries)
 	})
 	restoreStandard := widgets.NewButton(lang.L("Restore shipped defaults"), theme.ContentUndoIcon(), func() {
 		dialogs.Confirm(e.Win, lang.L("Restore shipped defaults"),
@@ -166,7 +156,7 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 			}
 		}
 
-		settings, iProblems := collectISettings(iEntries, nil)
+		settings, iProblems := collectISettings(iEntries, false)
 		// Only worth checking what will actually be written: with the box
 		// unticked the values are kept but never reach a config.
 		if applyI.Checked {
@@ -191,49 +181,36 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 	})
 }
 
-// collectISettings reads the five I-fields the way every action in this
-// dialog treats them: trimmed, an empty value skipped as "no opinion", and
-// the rest checked with the shared key loop. changedFrom, when not nil, is
-// what each field held when the dialog was filled in - only fields whose
-// value differs from it are collected, so the dialog's confirm (nil: every
-// field as it stands) and the standard's save (only what changed) stay one
-// rule. It returns the values that would be written and the problems found
-// in the others.
-func collectISettings(iEntries []*widget.Entry, changedFrom []string) (api.ISettings, []string) {
+// collectISettings reads the five I-fields. The client's confirm skips blank
+// fields as "no opinion"; saving the standard keeps them as real empty
+// values. Non-blank values use the same shared grammar check in both cases.
+func collectISettings(iEntries []*widget.Entry, includeEmpty bool) (api.ISettings, []string) {
 	settings := api.ISettings{}
 	var problems []string
 	for i, entry := range iEntries {
 		value := strings.TrimSpace(entry.Text)
-		if value == "" || (changedFrom != nil && value == changedFrom[i]) {
+		if value == "" && !includeEmpty {
 			continue
 		}
 		key := fmt.Sprintf("I%d", i+1)
-		if problem := api.ValidateCPS(key, value); problem != "" {
-			problems = append(problems, problem)
-			continue
+		if value != "" {
+			if problem := api.ValidateCPS(key, value); problem != "" {
+				problems = append(problems, problem)
+				continue
+			}
 		}
 		settings[strings.ToLower(key)] = value
 	}
 	return settings, problems
 }
 
-// saveAsStandard sends the fields the operator changed since the dialog
-// opened as their own standard: the backend merges them into the saved set
-// key by key, so a field that still holds what the dialog opened with - and
-// an emptied one - holds no opinion and the value already saved under its
-// key (or the shipped default, when nothing was ever saved there) stays.
-// Nothing is sent until the changed values pass the same rules the dialog's
-// confirm applies, and a save where nothing changed is a warning rather
-// than a PUT - untouched or blank fields must not even look like an offer
-// to wipe what was saved.
-func saveAsStandard(e *env.Env, iEntries []*widget.Entry, opened []string) {
-	settings, problems := collectISettings(iEntries, opened)
+// saveAsStandard writes all five fields as they stand, blank ones included:
+// for the standard a blank field is an intentional empty value, and the
+// backend replaces the whole saved set with what is sent.
+func saveAsStandard(e *env.Env, iEntries []*widget.Entry) {
+	settings, problems := collectISettings(iEntries, true)
 	if len(problems) > 0 {
 		e.Notify.Fail(errors.New(strings.Join(problems, "\n")))
-		return
-	}
-	if len(settings) == 0 {
-		e.Notify.Warn(lang.L("Nothing changed in the I1-I5 fields - type the values to save, or use \"Restore shipped defaults\" to clear the saved standard"))
 		return
 	}
 	defaultIAction(e, lang.L("Standard I-settings saved"), func() error {

@@ -32,14 +32,11 @@ func (h *Handlers) getDefaultISettings(c fiber.Ctx) error {
 	return c.JSON(h.mgr.DefaultISettings())
 }
 
-// putDefaultISettings merges the operator's update into the saved standard
-// I1-I5 set: only keys sent with a non-empty value change, every other key
-// keeps its saved state - an absent or empty key holds no opinion, exactly
-// what the layering rule means - so a partial save can never drop a value
-// that was already saved. An all-empty body changes nothing. A value the
-// shared rules reject comes back as 400 through fail, like every other
-// manager validation error. The answer is the effective set as it now
-// stands - the same shape GET hands out.
+// putDefaultISettings saves all five I1-I5 fields as sent: an empty field is
+// an empty value, not "no opinion" (that rule is for client overrides only).
+// DELETE is the reset back to the shipped defaults. A value the shared rules
+// reject comes back as 400 through fail, like every other manager validation
+// error. The answer is the effective set in GET's shape.
 func (h *Handlers) putDefaultISettings(c fiber.Ctx) error {
 	var settings api.ISettings
 	if err := decode(c, &settings); err != nil {

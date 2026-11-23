@@ -218,11 +218,15 @@ func (m *Manager) addClientLocked(serverID, name string, req api.AddClientReques
 
 	iSettings := map[string]string{}
 	if req.ApplyISettings {
-		// The base is the one definition of the standard set - the
-		// shipped defaults under the operator's saved values - and the
-		// client's own non-empty values win over both. Caller holds mu,
-		// so the saved set is read straight from the config.
-		iSettings = wgconf.MergeISettings(m.cfg.DefaultISettings, req.ISettings)
+		// Same standard the API reports, read without retaking the write
+		// lock this function already holds. Only the client's own non-empty
+		// values overlay it: a blank client field holds no opinion.
+		iSettings = m.defaultISettingsLocked()
+		for key, value := range req.ISettings {
+			if value != "" {
+				iSettings[key] = value
+			}
+		}
 	}
 
 	newClient := api.Client{
