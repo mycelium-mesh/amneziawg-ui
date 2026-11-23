@@ -231,6 +231,25 @@ func (b *Client) DefaultISettings() (api.ISettings, error) {
 	return out, b.get(apiBase+"/default-i-settings", &out)
 }
 
+// PutDefaultISettings saves all five I1-I5 fields as sent: a blank field is
+// a real empty value, not "no opinion" (that rule is for client overrides).
+// The operator's whole standard is replaced; DeleteDefaultISettings restores
+// the shipped defaults. The 200 answer is in GET's shape - the caller
+// re-reads it through DefaultISettings rather than parsing two shapes here.
+func (b *Client) PutDefaultISettings(settings api.ISettings) error {
+	if settings == nil {
+		settings = api.ISettings{}
+	}
+	return b.put(apiBase+"/default-i-settings", settings, nil)
+}
+
+// DeleteDefaultISettings drops the saved standard entirely - the shipped
+// defaults stand again. It is the counterpart to PutDefaultISettings' merge,
+// not an empty merge: clearing is an explicit action of its own.
+func (b *Client) DeleteDefaultISettings() error {
+	return b.del(apiBase + "/default-i-settings")
+}
+
 // ClientConfigURL is the download endpoint for a client .conf file.
 func (b *Client) ClientConfigURL(serverID, clientID string) string {
 	return b.URL(apiBase + "/servers/" + url.PathEscape(serverID) + "/clients/" + url.PathEscape(clientID) + "/config")

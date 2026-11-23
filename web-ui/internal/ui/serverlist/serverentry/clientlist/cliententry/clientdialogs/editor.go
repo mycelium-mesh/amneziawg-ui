@@ -44,7 +44,7 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 	for i, entry := range iEntries {
 		key := fmt.Sprintf("i%d", i+1)
 		if value := defaults[key]; value != "" {
-			entry.SetPlaceHolder(lang.L("server default: {{.Value}}", map[string]any{"Value": widgets.Truncate(value, 40)}))
+			entry.SetPlaceHolder(lang.L("standard: {{.Value}}", map[string]any{"Value": widgets.Truncate(value, 40)}))
 		} else {
 			entry.SetPlaceHolder(lang.L("leave empty to skip"))
 		}
@@ -71,6 +71,20 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 	for i, entry := range iEntries {
 		iBox.Add(widgets.Labeled(fmt.Sprintf("I%d", i+1), entry))
 	}
+	// The operator's own standard: the same five values this dialog writes
+	// per client, kept once as what every new client starts from. Both
+	// buttons live inside iBox, so they appear and vanish with the checkbox.
+	saveStandard := widgets.NewButton(lang.L("Save as my standard"), theme.DocumentSaveIcon(), func() {
+		saveAsStandard(e, iEntries)
+	})
+	restoreStandard := widgets.NewButton(lang.L("Restore shipped defaults"), theme.ContentUndoIcon(), func() {
+		dialogs.Confirm(e.Win, lang.L("Restore shipped defaults"),
+			lang.L("Your saved standard will be replaced with the shipped defaults."),
+			func() {
+				defaultIAction(e, lang.L("Shipped defaults restored"), e.Backend.DeleteDefaultISettings)
+			})
+	})
+	iBox.Add(container.NewHBox(saveStandard, restoreStandard))
 	iNote := widget.NewLabel(lang.L("Each value describes one packet sent before the handshake, as a sequence of tags: " +
 		"<b 0x...> static bytes, <t> a 4-byte timestamp, <r N> random bytes, <rc N> random letters, <rd N> random digits " +
 		"(N up to 1000). Example: <b 0xd100000001><rc 8><t><r 50>. These are client-only parameters, they are never " +
@@ -130,7 +144,6 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 	}
 
 	dialogs.ShowForm(e.Win, title, confirm, lang.L("Cancel"), dialogs.Scrolled(content), dialogs.Size(e.Win, 760, 620), func() bool {
-		settings := api.ISettings{}
 		var problems []string
 
 		// The name lands in a file name, so it is checked as it was typed:
@@ -143,19 +156,7 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 			}
 		}
 
-		var iProblems []string
-		for i, entry := range iEntries {
-			value := strings.TrimSpace(entry.Text)
-			if value == "" {
-				continue
-			}
-			key := fmt.Sprintf("I%d", i+1)
-			if problem := api.ValidateCPS(key, value); problem != "" {
-				iProblems = append(iProblems, problem)
-				continue
-			}
-			settings[strings.ToLower(key)] = value
-		}
+		settings, iProblems := collectISettings(iEntries, false)
 		// Only worth checking what will actually be written: with the box
 		// unticked the values are kept but never reach a config.
 		if applyI.Checked {
@@ -178,6 +179,58 @@ func ShowEditor(e *env.Env, server api.Server, client *api.Client) {
 		add(e, server, strings.TrimSpace(name.Text), routes, applyI.Checked, settings)
 		return true
 	})
+}
+
+// collectISettings reads the five I-fields. The client's confirm skips blank
+// fields as "no opinion"; saving the standard keeps them as real empty
+// values. Non-blank values use the same shared grammar check in both cases.
+func collectISettings(iEntries []*widget.Entry, includeEmpty bool) (api.ISettings, []string) {
+	settings := api.ISettings{}
+	var problems []string
+	for i, entry := range iEntries {
+		value := strings.TrimSpace(entry.Text)
+		if value == "" && !includeEmpty {
+			continue
+		}
+		key := fmt.Sprintf("I%d", i+1)
+		if value != "" {
+			if problem := api.ValidateCPS(key, value); problem != "" {
+				problems = append(problems, problem)
+				continue
+			}
+		}
+		settings[strings.ToLower(key)] = value
+	}
+	return settings, problems
+}
+
+// saveAsStandard writes all five fields as they stand, blank ones included:
+// for the standard a blank field is an intentional empty value, and the
+// backend replaces the whole saved set with what is sent.
+func saveAsStandard(e *env.Env, iEntries []*widget.Entry) {
+	settings, problems := collectISettings(iEntries, true)
+	if len(problems) > 0 {
+		e.Notify.Fail(errors.New(strings.Join(problems, "\n")))
+		return
+	}
+	defaultIAction(e, lang.L("Standard I-settings saved"), func() error {
+		return e.Backend.PutDefaultISettings(settings)
+	})
+}
+
+// defaultIAction runs one write of the saved standard off the UI goroutine
+// and, once the backend confirms, refreshes the cached effective set so the
+// next dialog opens with the new placeholders. The notifier and the refresh
+// are safe from any goroutine.
+func defaultIAction(e *env.Env, done string, action func() error) {
+	go func() {
+		if err := action(); err != nil {
+			e.Notify.Fail(err)
+			return
+		}
+		e.RefreshDefaultI()
+		e.Notify.OK(done)
+	}()
 }
 
 // pickSuspendTime opens a calendar over the editor and writes the chosen

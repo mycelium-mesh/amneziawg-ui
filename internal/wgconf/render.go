@@ -65,7 +65,7 @@ func ClientConf(srv *api.Server, client *api.Client, endpoint string, includeCom
 
 	// I1 is the signature packet the rest hang off: without it the others
 	// are not sent at all, so they are not written either.
-	if client.ApplyISettings && client.ISettings["i1"] != "" {
+	if ISettingsOn(client) {
 		for n := 1; n <= 5; n++ {
 			if v := client.ISettings[fmt.Sprintf("i%d", n)]; v != "" {
 				fmt.Fprintf(&sb, "I%d = %s\n", n, v)

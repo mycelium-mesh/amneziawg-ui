@@ -258,6 +258,70 @@ func TestUpdateServerEndpointRejectsABrokenHost(t *testing.T) {
 	}
 }
 
+// The standard is saved whole: PUT writes all five fields (a blank one is a
+// real empty value), GET and ServerInfo agree with it, a shared-rule failure
+// is a 400 that changes nothing, and DELETE restores the shipped defaults.
+func TestDefaultISettingsEndpoints(t *testing.T) {
+	app, _, _ := newTestAPI(t)
+	effective := func(status int, body []byte) api.ISettings {
+		t.Helper()
+		if status != http.StatusOK {
+			t.Fatalf("status = %d (%s)", status, body)
+		}
+		var out api.ISettings
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	status, body := call(t, app, http.MethodGet, "/api/default-i-settings", "")
+	if got := effective(status, body)["i1"]; got != wgconf.DefaultI1 {
+		t.Errorf("initial i1 = %q, want the shipped value", got)
+	}
+
+	// The dialog sends all five fields: a blank I1 is an empty value, not
+	// "no opinion" - the shipped I1 must not come back.
+	status, body = call(t, app, http.MethodPut, "/api/default-i-settings",
+		`{"i1":"","i2":"<r 20>","i3":"","i4":"","i5":""}`)
+	saved := effective(status, body)
+	if saved["i1"] != "" || saved["i2"] != "<r 20>" {
+		t.Fatalf("PUT answered %v, want an empty i1 and the saved i2", saved)
+	}
+
+	status, body = call(t, app, http.MethodGet, "/api/default-i-settings", "")
+	if got := effective(status, body); got["i1"] != "" || got["i2"] != "<r 20>" {
+		t.Errorf("GET = %v, want the saved set", got)
+	}
+	status, body = call(t, app, http.MethodGet, "/api/servers/s1/info", "")
+	var info api.ServerInfo
+	if err := json.Unmarshal(body, &info); err != nil {
+		t.Fatal(err)
+	}
+	if info.DefaultISettings["i1"] != "" || info.DefaultISettings["i2"] != "<r 20>" {
+		t.Errorf("ServerInfo standard = %v, want the saved set", info.DefaultISettings)
+	}
+
+	for _, bad := range []string{`{"i1":"<b 0xabc>"}`, `{"i2":"no tags"}`, `{oops`} {
+		status, body = call(t, app, http.MethodPut, "/api/default-i-settings", bad)
+		if status != http.StatusBadRequest {
+			t.Errorf("%s: status = %d (%s)", bad, status, body)
+		}
+	}
+	status, body = call(t, app, http.MethodGet, "/api/default-i-settings", "")
+	if got := effective(status, body); got["i1"] != "" || got["i2"] != "<r 20>" {
+		t.Errorf("after the rejected bodies GET = %v, want the saved set", got)
+	}
+
+	status, body = call(t, app, http.MethodDelete, "/api/default-i-settings", "")
+	if got := effective(status, body); got["i1"] != wgconf.DefaultI1 {
+		t.Errorf("after DELETE i1 = %q, want the shipped value", got["i1"])
+	}
+	if status, body = call(t, app, http.MethodDelete, "/api/default-i-settings", ""); status != http.StatusOK {
+		t.Errorf("second DELETE: %d (%s)", status, body)
+	}
+}
+
 func TestActivatingAnActiveClientIsAConflict(t *testing.T) {
 	app, m, _ := newTestAPI(t)
 	client := addClient(t, m, "alice", false)

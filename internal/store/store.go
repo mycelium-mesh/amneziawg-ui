@@ -25,6 +25,12 @@ type AppConfig struct {
 	// Clients slice of the server it belongs to. There is no second copy to
 	// keep in sync.
 	Servers []api.Server `json:"servers"`
+
+	// DefaultISettings is the operator's own standard I1-I5 set, saved with
+	// all five keys. A present key is a value, including an empty one (an
+	// empty I1 turns I-settings off); nil or an absent key means no override
+	// and lets the shipped default stand. DELETE clears the whole set.
+	DefaultISettings api.ISettings `json:"default_i_settings,omitempty"`
 }
 
 // Store reads and writes the config file at one path.

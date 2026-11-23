@@ -13,8 +13,8 @@ const (
 	DefaultI5 = ""
 )
 
-// DefaultISettings is the I1-I5 set a new client starts from. One definition,
-// because it is served on its own and again inside every ServerInfo.
+// DefaultISettings is the standard I1-I5 set as shipped: the base of the
+// effective standard, which the manager layers the operator's saved set on.
 func DefaultISettings() api.ISettings {
 	return api.ISettings{
 		"i1": DefaultI1, "i2": DefaultI2,
@@ -22,16 +22,27 @@ func DefaultISettings() api.ISettings {
 	}
 }
 
-// MergeISettings layers overrides over the defaults, earliest first, so a
-// later layer wins. An empty value in a layer does not clear the key: the
-// form sends every field, and an untouched one arrives blank.
-func MergeISettings(layers ...map[string]string) api.ISettings {
-	out := DefaultISettings()
-	for _, layer := range layers {
-		for k, v := range layer {
-			if v != "" {
-				out[k] = v
-			}
+// ISettingsOn reports whether the client's signature packet set is on:
+// applied, and anchored by a non-empty I1 - the packet the rest hang off.
+// This is the one rule both exporters, the .conf and the vpn:// link, gate
+// every I-line on, so an empty I1 turns the whole set off everywhere.
+func ISettingsOn(client *api.Client) bool {
+	return client.ApplyISettings && client.ISettings["i1"] != ""
+}
+
+// MergeISettings layers overlay over base, and only non-empty values win:
+// the client's confirm sends every field, an untouched one arrives blank,
+// and a blank field holds no opinion - it does not clear the key. base is
+// explicit on purpose, so nothing defaults behind it and an intentionally
+// empty I1 stays empty.
+func MergeISettings(base, overlay api.ISettings) api.ISettings {
+	out := api.ISettings{}
+	for key, value := range base {
+		out[key] = value
+	}
+	for key, value := range overlay {
+		if value != "" {
+			out[key] = value
 		}
 	}
 	return out

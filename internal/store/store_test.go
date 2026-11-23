@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -44,6 +45,32 @@ func TestSaveRoundTrips(t *testing.T) {
 	got := s.Load()
 	if got.SchemaVersion != SchemaVersion || len(got.Servers) != 1 || len(got.Servers[0].Clients) != 1 {
 		t.Errorf("Load after Save = %+v", got)
+	}
+}
+
+// An unset standard is omitted from the file; a saved one round-trips with
+// all five keys, an empty I1 staying empty rather than "no opinion".
+func TestDefaultISettingsRoundTripsWithOmitEmpty(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "web_config.json"))
+	cfg := &AppConfig{SchemaVersion: SchemaVersion, Servers: []api.Server{}}
+	if err := s.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("default_i_settings")) {
+		t.Errorf("an unset set was written: %s", data)
+	}
+
+	cfg.DefaultISettings = api.ISettings{"i1": "", "i2": "<r 20>", "i3": "", "i4": "", "i5": ""}
+	if err := s.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Load().DefaultISettings
+	if len(got) != 5 || got["i1"] != "" || got["i2"] != "<r 20>" {
+		t.Errorf("after Save = %v, want all five keys with an empty i1", got)
 	}
 }
 

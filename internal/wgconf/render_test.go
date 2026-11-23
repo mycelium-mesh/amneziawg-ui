@@ -85,12 +85,15 @@ func TestISettingsHangOffI1(t *testing.T) {
 	}
 }
 
+// The one layering rule create and edit share: a non-empty overlay value
+// wins, a blank one holds no opinion, and nothing defaults behind the base.
 func TestMergeISettingsLayersOverrides(t *testing.T) {
-	got := MergeISettings(map[string]string{"i1": "stored", "i2": "stored2"}, map[string]string{"i1": "new", "i2": ""})
-	if got["i1"] != "new" || got["i2"] != "stored2" || got["i3"] != DefaultI3 {
+	base := map[string]string{"i1": "", "i2": "stored2"}
+	got := MergeISettings(base, map[string]string{"i1": "new", "i2": ""})
+	if got["i1"] != "new" || got["i2"] != "stored2" || len(got) != 2 {
 		t.Errorf("MergeISettings = %v", got)
 	}
-	if got := MergeISettings(); got["i1"] != DefaultI1 {
-		t.Errorf("no layers should yield the defaults, got %v", got)
+	if got := MergeISettings(map[string]string{"i1": ""}, nil); got["i1"] != "" {
+		t.Errorf("an empty base value = %q, want empty: nothing defaults behind the base", got["i1"])
 	}
 }
