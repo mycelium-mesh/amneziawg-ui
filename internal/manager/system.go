@@ -77,6 +77,24 @@ func (m *Manager) defaultISettingsLocked() api.ISettings {
 	return out
 }
 
+// clientISettingsLocked is the one rule for the I1-I5 set a client stores,
+// shared by create and edit so they cannot drift: empty with apply off;
+// otherwise the set the client already stores - an edit keeps those saved
+// values, the standard is not consulted again over them - or, for a client
+// without one, the effective standard above, so enabling I-settings on an
+// existing client lands exactly where create with the same fields would.
+// Caller holds mu.
+func (m *Manager) clientISettingsLocked(apply bool, own, sent api.ISettings) api.ISettings {
+	if !apply {
+		return api.ISettings{}
+	}
+	base := own
+	if len(base) == 0 {
+		base = m.defaultISettingsLocked()
+	}
+	return wgconf.MergeISettings(base, sent)
+}
+
 // UpdateDefaultISettings replaces the saved standard with all five fields as
 // sent: an empty field is an empty value, not "no opinion" (that rule belongs
 // to client overrides only). The shared rules reject a bad value before any

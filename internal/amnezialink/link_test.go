@@ -111,3 +111,25 @@ func TestLinkMatchesNativeExport(t *testing.T) {
 		t.Errorf("config carries comments:\n%s", conf)
 	}
 }
+
+// The whole I-set hangs off I1 in the vpn:// link as much as in the .conf -
+// the link embeds that same .conf verbatim under last_config's "config", so
+// one decoded payload shows both exports. With a deliberately empty I1 not
+// one I-line reaches the export even when I2 is filled; a filled I1 writes
+// the set exactly as before. wgconf's ISettingsOn is the one rule both
+// exporters gate on.
+func TestISettingsHangOffI1InBothExports(t *testing.T) {
+	srv, cl := fixture(&api.ObfuscationParams{S1: 50, S2: 60, MTU: 1280})
+	cl.ApplyISettings, cl.ISettings = true, api.ISettings{"i1": "", "i2": "<r 20>"}
+	link, _ := Build(srv, cl, "vpn.example")
+	raw, _ := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(link, "vpn://"))
+	if out := string(raw); strings.Contains(out, "I1") || strings.Contains(out, "I2") || strings.Contains(out, "I3") || strings.Contains(out, "I4") || strings.Contains(out, "I5") {
+		t.Errorf("I-set written with an empty I1:\n%s", out)
+	}
+	cl.ISettings["i1"] = "<b 0xab>"
+	link, _ = Build(srv, cl, "vpn.example")
+	raw, _ = base64.RawURLEncoding.DecodeString(strings.TrimPrefix(link, "vpn://"))
+	if out := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\n`, "\n").Replace(strings.NewReplacer(`\\`, `\`).Replace(string(raw))); !strings.Contains(out, "I1 = <b 0xab>\nI2 = <r 20>\n") || !strings.Contains(out, `"I1":"<b 0xab>"`) || !strings.Contains(out, `"I2":"<r 20>"`) {
+		t.Errorf("a filled I1 must write the set exactly as before:\n%s", out)
+	}
+}

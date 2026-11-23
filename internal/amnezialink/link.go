@@ -107,7 +107,7 @@ func Build(srv *api.Server, client *api.Client, endpoint string) (string, error)
 	}
 	clientObj["persistent_keep_alive"] = wgconf.PersistentKeepalive(client.ObfuscationParams)
 
-	if client.ApplyISettings {
+	if wgconf.ISettingsOn(client) {
 		for n := 1; n <= 5; n++ {
 			if v := client.ISettings[fmt.Sprintf("i%d", n)]; v != "" {
 				iKey := fmt.Sprintf("I%d", n)

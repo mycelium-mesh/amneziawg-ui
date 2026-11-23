@@ -216,18 +216,8 @@ func (m *Manager) addClientLocked(serverID, name string, req api.AddClientReques
 		return nil, "", fmt.Errorf("subnet is full: %w", ErrConflict)
 	}
 
-	iSettings := map[string]string{}
-	if req.ApplyISettings {
-		// Same standard the API reports, read without retaking the write
-		// lock this function already holds. Only the client's own non-empty
-		// values overlay it: a blank client field holds no opinion.
-		iSettings = m.defaultISettingsLocked()
-		for key, value := range req.ISettings {
-			if value != "" {
-				iSettings[key] = value
-			}
-		}
-	}
+	// nil: a new client has no I-set of its own yet.
+	iSettings := m.clientISettingsLocked(req.ApplyISettings, nil, req.ISettings)
 
 	newClient := api.Client{
 		ID:                 uuid.New().String()[:6],
@@ -349,11 +339,7 @@ func (m *Manager) UpdateClientISettings(serverID, clientID string, applyI *bool,
 		if iSettings == nil {
 			return
 		}
-		if client.ApplyISettings {
-			client.ISettings = wgconf.MergeISettings(client.ISettings, iSettings)
-		} else {
-			client.ISettings = map[string]string{}
-		}
+		client.ISettings = m.clientISettingsLocked(client.ApplyISettings, client.ISettings, iSettings)
 	})
 	if err != nil {
 		return nil, "", err

@@ -3,6 +3,7 @@ package manager
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"amneziawg-web-ui/internal/awg"
@@ -150,5 +151,75 @@ func TestNewClientBaseKeepsAnEmptyStandardI1(t *testing.T) {
 	}
 	if fresh.ISettings["i1"] != wgconf.DefaultI1 || fresh.ISettings["i1"] != m.DefaultISettings()["i1"] {
 		t.Errorf("after clear: client i1 = %q, want the shipped %q", fresh.ISettings["i1"], wgconf.DefaultI1)
+	}
+}
+
+// Every save of the client dialog lands in UpdateClientISettings with the
+// fields the dialog filled in, so the set a client stores must survive an
+// edit that sends nothing but blanks: an intentionally empty I1 stays empty
+// (the signature packets stay off, the .conf and the vpn:// link unchanged),
+// and only a filled field wins over what the client already stores. A client
+// without a set of its own is composed from the effective standard exactly
+// like create with the same fields - and keeps its set once the standard
+// moves on.
+func TestEditClientISettingsKeepsAnEmptyI1AndLayersLikeCreate(t *testing.T) {
+	m, _ := newTestManager(t)
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := m.UpdateDefaultISettings(api.ISettings{"i1": "", "i2": "<r 20>"})
+	must(err)
+	on := true
+
+	// The dialog's empty save over a deliberately empty I1.
+	alice, conf, err := m.AddClient("s1", api.AddClientRequest{Name: "alice", ApplyISettings: true})
+	must(err)
+	link, _ := m.ClientLink("s1", alice.ID)
+	edited, editedConf, err := m.UpdateClientISettings("s1", alice.ID, &on, api.ISettings{})
+	must(err)
+	if after, _ := m.ClientLink("s1", alice.ID); !reflect.DeepEqual(edited.ISettings, alice.ISettings) || editedConf != conf || after != link {
+		t.Errorf("after an empty save: I-set %v, want %v kept; .conf and vpn:// must not change", edited.ISettings, alice.ISettings)
+	}
+
+	// Enabling I-settings on a client without them lands where create with
+	// the same dialog fields lands.
+	sent := api.ISettings{"i2": "<r 30>"}
+	created, _, err := m.AddClient("s1", api.AddClientRequest{Name: "created", ApplyISettings: true, ISettings: sent})
+	must(err)
+	bob, _, err := m.AddClient("s1", api.AddClientRequest{Name: "bob"})
+	must(err)
+	bob, _, err = m.UpdateClientISettings("s1", bob.ID, &on, sent)
+	must(err)
+	if bob.ISettings["i1"] != "" || !reflect.DeepEqual(bob.ISettings, created.ISettings) {
+		t.Errorf("enabling edit = %v, want create's %v with the standard's empty i1", bob.ISettings, created.ISettings)
+	}
+
+	// The standard moves on; created keeps the set it stores.
+	_, err = m.UpdateDefaultISettings(api.ISettings{"i1": "<b 0x99>", "i2": "<r 99>"})
+	must(err)
+	for _, tc := range []struct{ sent, want api.ISettings }{
+		// A blank field holds no opinion: created's own set stands, not the
+		// new standard's, and nothing is cleared.
+		{api.ISettings{"i2": ""}, api.ISettings{"i1": "", "i2": "<r 30>", "i3": "", "i4": "", "i5": ""}},
+		// A filled field wins over the client's own blank as well.
+		{api.ISettings{"i1": "<b 0x11>"}, api.ISettings{"i1": "<b 0x11>", "i2": "<r 30>", "i3": "", "i4": "", "i5": ""}},
+		// No i_settings at all: nothing at all changes - the wire rule the
+		// client's confirm depends on.
+		{nil, api.ISettings{"i1": "<b 0x11>", "i2": "<r 30>", "i3": "", "i4": "", "i5": ""}},
+	} {
+		got, _, err := m.UpdateClientISettings("s1", created.ID, &on, tc.sent)
+		must(err)
+		if !reflect.DeepEqual(got.ISettings, tc.want) {
+			t.Errorf("edit %v: I-set = %v, want %v", tc.sent, got.ISettings, tc.want)
+		}
+	}
+
+	// Switching the set off empties it - the packets go off for good.
+	off, _, err := m.UpdateClientISettings("s1", created.ID, new(bool), api.ISettings{})
+	must(err)
+	if len(off.ISettings) != 0 {
+		t.Errorf("switched off: I-set %v, want empty", off.ISettings)
 	}
 }
