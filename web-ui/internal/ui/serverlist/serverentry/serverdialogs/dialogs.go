@@ -145,25 +145,45 @@ func ShowEndpointEditor(e *env.Env, srv api.Server) {
 	})
 
 	dialogs.ShowForm(e.Win, lang.L("Edit endpoint of {{.Name}}", map[string]any{"Name": srv.Name}),
-		lang.L("Save"), lang.L("Cancel"), content, dialogs.Size(e.Win, 560, 200), func() bool {
-			value := strings.TrimSpace(endpoint.Text)
-			// The endpoint lands in a generated client .conf, so the
-			// shared rule checks it before the request, like the create
-			// form and the server-side create do.
-			if problem := api.ValidateEndpoint(value); problem != "" {
-				e.Notify.Fail(errors.New(lang.L(problem)))
-				return false
+		lang.L("Save"), lang.L("Cancel"), content, dialogs.Size(e.Win, 560, 200),
+		endpointConfirm(e.Backend, e.Notify, e.Reload, srv, endpoint))
+}
+
+// endpointBackend is the one call the endpoint editor makes on the page's
+// REST client. Naming it keeps the confirm path - what "Save" decides -
+// within reach of a stub in the test next door.
+type endpointBackend interface {
+	UpdateServerEndpoint(serverID, endpoint string) error
+}
+
+// endpointConfirm builds the confirm callback of ShowEndpointEditor: what
+// "Save" sends. The snapshot the card rendered the dialog from (srv.Endpoint)
+// plays no part in the decision: a re-render can lag behind the dialog, and
+// judging against that snapshot read a confirmed clear as "nothing changed"
+// against a stale "" and dropped the save in silence. Validation is the only
+// gate - it runs before the request and blocks it on a problem; anything that
+// passes goes out, even a value that truly changes nothing, whose success
+// note is the accepted cost. False leaves the dialog open over the input.
+func endpointConfirm(save endpointBackend, notify env.Notifier, reload func(), srv api.Server, endpoint *widget.Entry) func() bool {
+	return func() bool {
+		value := strings.TrimSpace(endpoint.Text)
+		// The endpoint lands in a generated client .conf, so the
+		// shared rule checks it before the request, like the create
+		// form and the server-side create do.
+		if problem := api.ValidateEndpoint(value); problem != "" {
+			notify.Fail(errors.New(lang.L(problem)))
+			return false
+		}
+		go func() {
+			if err := save.UpdateServerEndpoint(srv.ID, value); err != nil {
+				notify.Fail(err)
+				return
 			}
-			go func() {
-				if err := e.Backend.UpdateServerEndpoint(srv.ID, value); err != nil {
-					e.Notify.Fail(err)
-					return
-				}
-				e.Notify.OK(lang.L("Endpoint of \"{{.Name}}\" updated", map[string]any{"Name": srv.Name}))
-				e.Reload()
-			}()
-			return true
-		})
+			notify.OK(lang.L("Endpoint of \"{{.Name}}\" updated", map[string]any{"Name": srv.Name}))
+			reload()
+		}()
+		return true
+	}
 }
 
 func obfuscationGrid(p *api.ObfuscationParams) fyne.CanvasObject {
