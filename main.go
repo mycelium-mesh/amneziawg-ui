@@ -43,21 +43,27 @@ func main() {
 	app.Use(assets.Compression())
 
 	// Basic auth protects everything except the health check: every asset of
-	// the UI is behind the same credentials as the API.
-	app.Use(basicauth.New(basicauth.Config{
-		Next: func(c fiber.Ctx) bool {
-			return c.Path() == "/status"
-		},
-		Users: map[string]string{
-			settings.User: settings.PasswordHash,
-		},
-		Realm: "Restricted Content",
-	}))
+	// the UI is behind the same credentials as the API. WEB_UI_AUTH=false
+	// leaves the authentication to a reverse proxy in front of the panel.
+	if settings.Auth {
+		app.Use(basicauth.New(basicauth.Config{
+			Next: func(c fiber.Ctx) bool {
+				return c.Path() == "/status"
+			},
+			Users: map[string]string{
+				settings.User: settings.PasswordHash,
+			},
+			Realm: "Restricted Content",
+		}))
+	} else {
+		fmt.Println("WARNING: basic auth is off (WEB_UI_AUTH=false): anyone who reaches the port controls the panel")
+	}
 
 	// Profiling is opt-in: collecting a CPU profile costs the running server
 	// real time, and the endpoints hand out stack traces and command line of
 	// the process. Registered after basicauth on purpose, so /debug/pprof
-	// requires the same credentials as everything else.
+	// requires the same credentials as everything else (none with
+	// WEB_UI_AUTH=false).
 	if settings.Pprof {
 		app.Use(pprof.New())
 		fmt.Println("pprof enabled at /debug/pprof/")

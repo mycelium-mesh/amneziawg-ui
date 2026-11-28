@@ -90,7 +90,9 @@ For manual testing possible to use `playwright-cli`
 
 Everything except the `/status` health check is behind HTTP basic auth
 (`WEB_UI_USER`, default `admin`;), including the frontend
-assets. `WEB_UI_PASSWORD` holds the **base64 of the SHA-256 of the password**. default `changeme`
+assets. `WEB_UI_PASSWORD` holds the **base64 of the SHA-256 of the password**. default `changeme`.
+`WEB_UI_AUTH=false` drops the basic auth entirely (for a reverse proxy that
+authenticates); it is on by default and only an explicit false turns it off.
 
 ```sh
   make run

@@ -24,9 +24,27 @@ func TestFromEnvReadsTheDocumentedVariables(t *testing.T) {
 func TestFromEnvFallsBackOnGarbage(t *testing.T) {
 	t.Setenv("WEB_UI_PORT", "eighty")
 	t.Setenv("WEB_UI_PPROF", "yes please")
+	t.Setenv("WEB_UI_AUTH", "no thanks")
 
 	s := FromEnv()
-	if s.WebUIPort != 54845 || s.Pprof {
+	if s.WebUIPort != 54845 || s.Pprof || !s.Auth {
 		t.Errorf("Settings = %+v", s)
+	}
+}
+
+func TestFromEnvAuthIsOffOnlyWhenSaidSo(t *testing.T) {
+	for value, want := range map[string]bool{
+		"":      true,
+		"true":  true,
+		"1":     true,
+		"off":   true,
+		"false": false,
+		"FALSE": false,
+		"0":     false,
+	} {
+		t.Setenv("WEB_UI_AUTH", value)
+		if got := FromEnv().Auth; got != want {
+			t.Errorf("WEB_UI_AUTH=%q: Auth = %v, want %v", value, got, want)
+		}
 	}
 }

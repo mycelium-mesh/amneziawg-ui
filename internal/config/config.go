@@ -43,6 +43,12 @@ type Settings struct {
 	// Pprof mounts /debug/pprof behind the same credentials as the API.
 	Pprof bool
 
+	// Auth turns the built-in basic auth on. It is off only when
+	// WEB_UI_AUTH says so explicitly: the panel is then meant to sit behind
+	// a reverse proxy that does the authentication, and anything that
+	// reaches the port directly gets in.
+	Auth bool
+
 	// User and PasswordHash are the basic-auth credentials; the hash is the
 	// base64 of the SHA-256 of the password, as fiber's middleware expects.
 	User         string
@@ -69,6 +75,7 @@ func FromEnv() Settings {
 		EnableObfuscation:    true,
 		SuspendCheckInterval: time.Minute,
 		Pprof:                parseBool(os.Getenv("WEB_UI_PPROF")),
+		Auth:                 !parseFalse(os.Getenv("WEB_UI_AUTH")),
 		User:                 getenv("WEB_UI_USER", "admin"),
 		// SHA-256 hash of "changeme" in base64
 		PasswordHash:       getenv("WEB_UI_PASSWORD", "BXugPWxEEEhj3HNh/kV4ll0YhzYPkKCJWILlimJI/IY="),
@@ -107,6 +114,14 @@ func atoiDefault(s string, def int) int {
 func parseBool(s string) bool {
 	enabled, err := strconv.ParseBool(s)
 	return err == nil && enabled
+}
+
+// parseFalse reports whether s is a Go boolean that says "off" ("0", "f",
+// "false", "FALSE"). It is the reverse of parseBool for switches that are on
+// by default: a typo must not turn a safety feature off.
+func parseFalse(s string) bool {
+	enabled, err := strconv.ParseBool(s)
+	return err == nil && !enabled
 }
 
 // splitList parses a comma separated list, dropping blanks.
