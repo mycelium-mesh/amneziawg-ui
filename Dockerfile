@@ -1,4 +1,4 @@
-ARG AWG_GO_VERSION=v3.1.20260828
+ARG AWG_GO_VERSION=v3.1.20261116
 ARG AWG_TOOLS_VERSION=v3.1.20260812
 
 # ── Shared Go base ────────────────────────────────────────────────
