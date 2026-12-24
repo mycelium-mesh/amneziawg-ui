@@ -2,7 +2,7 @@
 
 [![Docker Image Size](https://img.shields.io/docker/image-size/myceliummesh/amneziawg-ui/latest?label=docker%20image)](https://hub.docker.com/r/myceliummesh/amneziawg-ui)
 [![Docker Pulls](https://img.shields.io/docker/pulls/myceliummesh/amneziawg-ui)](https://hub.docker.com/r/myceliummesh/amneziawg-ui)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![AmneziaWG](https://img.shields.io/badge/AmneziaWG-3.1-blue)](DOCS.md#-amneziawg-31--главное)
 
 

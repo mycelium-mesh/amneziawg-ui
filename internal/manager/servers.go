@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"amneziawg-web-ui/internal/awg"
 	"amneziawg-web-ui/internal/netutil"
@@ -194,7 +193,9 @@ func (m *Manager) CreateServer(req api.CreateServerRequest) (*api.Server, error)
 		}
 	}
 
-	serverID := uuid.New().String()[:6]
+	// V4 explicitly: only the first characters are kept, and they have to be
+	// random - uuid.New leaves the algorithm open, and V7 starts with the time.
+	serverID := uuid.NewV4().String()[:6]
 	ifaceName := "wg-" + serverID
 	configPath := filepath.Join(m.settings.WireguardConfigDir, ifaceName+".conf")
 

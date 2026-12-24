@@ -13,7 +13,7 @@ import (
 // a minute: once it is back, nothing on it updates and nothing reacts to
 // clicks until the window is resized or the page reloaded.
 //
-// The page is not stuck. fyne.io/fyne/v2@v2.8.1 (internal/driver/glfw/loop.go)
+// The page is not stuck. fyne.io/fyne/v2@v2.8.5 (internal/driver/glfw/loop.go)
 // draws a frame and then blocks in glfw.Window.SwapBuffers, which on the wasm
 // driver (github.com/fyne-io/glfw-js@v0.4.0, browser_wasm.go) waits for the
 // next requestAnimationFrame - and browsers do not run animation frames for a

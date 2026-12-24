@@ -26,13 +26,13 @@ import (
 // The workaround is a second "keydown" listener on the document - glfw-js
 // calls preventDefault but not stopPropagation, so the event still reaches us
 // - delivering exactly the runes glfw-js dropped: ASCII is left alone, or we
-// would get every latin character twice. Delivery goes through `go`, as it
-// does in glfw-js, so that the order of a mixed "aйbц" does not break on two
-// different delivery paths (fyne.Do would defer the non-ASCII rune to the
-// next frame). That is where the "Error in Fyne call thread" console line
-// comes from - the same one the driver itself (window_wasm.go) prints for
-// every ASCII character, since no input in wasm arrives on the main
-// goroutine.
+// would get every latin character twice. Delivery takes the same route as the
+// driver's own charInput (window_wasm.go, fyne v2.8.5): a goroutine per event
+// that queues the rune on the main loop and waits for it. Typing it straight
+// from the goroutine would overtake the ASCII runes still in that queue, and a
+// mixed "hш" would come out as "шh". The wait must stay off the event handler
+// itself: blocking there blocks the browser's event loop, and with it the
+// animation frame the main loop may be waiting for.
 //
 // Remove once upstream checks utf8.RuneCountInString instead.
 func installNonASCIIKeyboard() {
@@ -57,7 +57,7 @@ func installNonASCIIKeyboard() {
 			return nil // a multi-character key name ("Enter", "Shift", ...)
 		}
 
-		go typeRune(r)
+		go fyne.DoAndWait(func() { typeRune(r) })
 		return nil
 	}))
 }

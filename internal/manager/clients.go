@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"amneziawg-web-ui/internal/amnezialink"
 	"amneziawg-web-ui/internal/awg"
@@ -222,7 +221,7 @@ func (m *Manager) addClientLocked(serverID, name string, req api.AddClientReques
 	}
 
 	newClient := api.Client{
-		ID:                 uuid.New().String()[:6],
+		ID:                 uuid.NewV4().String()[:6],
 		Name:               name,
 		ServerID:           serverID,
 		ServerName:         srv.Name,

@@ -1,4 +1,4 @@
-ARG AWG_GO_VERSION=v3.1.20261116
+ARG AWG_GO_VERSION=v3.1.20261221
 ARG AWG_TOOLS_VERSION=v3.1.20260812
 
 # ── Shared Go base ────────────────────────────────────────────────
@@ -6,7 +6,7 @@ ARG AWG_TOOLS_VERSION=v3.1.20260812
 # target one. Emulating a full arm64 toolchain under QEMU - the Fyne WASM
 # package step above all - costs tens of minutes per image; a cross build
 # costs nothing, since none of the Go binaries here need cgo.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS base
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS base
 RUN apk add --no-cache git make gcc musl-dev linux-headers
 
 WORKDIR /build
@@ -71,7 +71,7 @@ RUN --mount=type=cache,id=awg_mod,target=/go/pkg/mod \
 
 # ── AmneziaWG engine ──────────────────────────────────────────────
 # Pure Go, so it cross-compiles like the API binary does.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS awg
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS awg
 RUN apk add --no-cache git make
 
 ARG TARGETARCH
@@ -97,7 +97,7 @@ RUN --mount=type=cache,id=awg_mod,target=/go/pkg/mod \
 # musl sysroot, assembled with apk out of the very same Alpine release the
 # final image runs. gcc lands in the sysroot for its runtime bits alone -
 # crtbeginS.o and libgcc - which clang links against but never executes.
-FROM --platform=$BUILDPLATFORM alpine:3.24.1 AS awg-tools
+FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS awg-tools
 RUN apk add --no-cache git make clang lld
 
 ARG TARGETARCH
@@ -124,7 +124,7 @@ RUN git clone --depth 1 --branch "$AWG_TOOLS_VERSION" https://github.com/amnezia
     && make WITH_WGQUICK=yes install
 
 # ── Final image ───────────────────────────────────────────────────────────────
-FROM alpine:3.24.1
+FROM alpine:3.24.4
 
 # awg-quick is a bash script and shells out to ip, iptables and resolvconf;
 # "iproute2-minimal" is the ip binary alone - tc, ss and friends from the full

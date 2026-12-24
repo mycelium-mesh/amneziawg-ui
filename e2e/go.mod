@@ -1,10 +1,10 @@
 module amneziawg-web-ui/e2e
 
-go 1.26.4
+go 1.27.5
 
 require (
 	amneziawg-web-ui/web-ui v0.0.0
-	github.com/mxschmitt/playwright-go v0.6201.1
+	github.com/mxschmitt/playwright-go v0.6401.0
 )
 
 require (

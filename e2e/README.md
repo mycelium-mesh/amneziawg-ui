@@ -25,7 +25,7 @@ backend.
   Chrome once; the helpers give every test a fresh browser context with the
   credentials and viewport, and wrap clicks, typing, screenshots and the REST
   calls
-- `01_smoke_test.go` ... `06_port_test.go` - one test each
+- `01_smoke_test.go` ... `10_cyrillic_test.go` - one test each
 
 ## Running
 

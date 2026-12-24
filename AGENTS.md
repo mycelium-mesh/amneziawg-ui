@@ -1,5 +1,5 @@
 ## Backend
-- Go 1.26
+- Go 1.27
 - go-fiber 3
 
 Backend packages live under `internal`, one responsibility each, with a

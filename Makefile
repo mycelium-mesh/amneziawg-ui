@@ -253,7 +253,7 @@ profile-clean: ## Remove the downloaded profiles
 
 .PHONY: check-go
 check-go: ## Check Go version
-	@go version | grep -q 'go1\.26' || (echo "Please use Go 1.26.X"; exit 1)
+	@go version | grep -q 'go1\.27' || (echo "Please use Go 1.27.X"; exit 1)
 
 .PHONY: vet
 vet: check-go ## Run go vet over every module
